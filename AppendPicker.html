@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Append to Destination</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Google Sans', Roboto, Arial, sans-serif;
+      font-size: 14px;
+      color: #202124;
+      background: #fff;
+      padding: 16px 20px 20px;
+    }
+
+    h2 {
+      font-size: 16px;
+      font-weight: 500;
+      margin-bottom: 6px;
+      color: #202124;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: #5f6368;
+      margin-bottom: 16px;
+    }
+
+    #destinations-form {
+      border: 1px solid #dadce0;
+      border-radius: 4px;
+      max-height: 260px;
+      overflow-y: auto;
+      margin-bottom: 16px;
+    }
+
+    .destination-option {
+      display: flex;
+      align-items: center;
+      padding: 12px 14px;
+      border-bottom: 1px solid #f1f3f4;
+      cursor: pointer;
+      transition: background 0.1s;
+      gap: 10px;
+    }
+
+    .destination-option:last-child {
+      border-bottom: none;
+    }
+
+    .destination-option:hover {
+      background: #f8f9fa;
+    }
+
+    .destination-option input[type="radio"] {
+      accent-color: #1a73e8;
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .destination-label {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .destination-nickname {
+      font-size: 13px;
+      font-weight: 500;
+      color: #202124;
+    }
+
+    .destination-doc-name {
+      font-size: 11px;
+      color: #80868b;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    #loading-state {
+      padding: 20px;
+      text-align: center;
+      color: #80868b;
+      font-size: 13px;
+    }
+
+    #error-message {
+      display: none;
+      padding: 10px;
+      background: #fce8e6;
+      color: #d93025;
+      border-radius: 4px;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .footer-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    button {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .btn-primary {
+      background: #1a73e8;
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: #1557b0;
+    }
+
+    .btn-primary:disabled {
+      background: #c5cae9;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: #f1f3f4;
+      color: #202124;
+    }
+
+    .btn-secondary:hover {
+      background: #e8eaed;
+    }
+
+    .btn-link {
+      background: transparent;
+      color: #1a73e8;
+      font-size: 13px;
+      padding: 8px 4px;
+      text-decoration: underline;
+    }
+
+    .btn-link:hover {
+      color: #1557b0;
+    }
+  </style>
+</head>
+<body>
+  <h2>Append to Destination</h2>
+  <p class="subtitle">Choose where to append this document's content.</p>
+
+  <div id="error-message" role="alert" aria-live="assertive"></div>
+
+  <div id="destinations-form" role="radiogroup" aria-label="Select a destination document">
+    <div id="loading-state">Loading destinations...</div>
+  </div>
+
+  <footer class="footer">
+    <button class="btn-link" onclick="openSettings()">Manage Destinations</button>
+    <div class="footer-actions">
+      <button class="btn-secondary" onclick="google.script.host.close()">Cancel</button>
+      <button class="btn-primary" id="append-btn" onclick="confirmAppend()" disabled>Append</button>
+    </div>
+  </footer>
+
+  <script>
+    var destinations = [];
+    var selectedDocId = null;
+    var selectedNickname = null;
+
+    function init() {
+      google.script.run
+        .withSuccessHandler(function(result) {
+          destinations = result;
+          renderDestinations();
+        })
+        .withFailureHandler(showError)
+        .getDestinations();
+    }
+
+    function renderDestinations() {
+      var container = document.getElementById('destinations-form');
+      container.innerHTML = '';
+
+      if (destinations.length === 0) {
+        var empty = document.createElement('div');
+        empty.id = 'loading-state';
+        empty.textContent = 'No destinations saved. Use Manage Destinations to add one.';
+        container.appendChild(empty);
+        return;
+      }
+
+      destinations.forEach(function(dest, index) {
+        var div = document.createElement('div');
+        div.className = 'destination-option';
+        div.addEventListener('click', function() {
+          var radio = div.querySelector('input[type="radio"]');
+          radio.checked = true;
+          selectDestination(dest.docId, dest.nickname);
+        });
+
+        var radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'destination';
+        radio.value = dest.docId;
+        radio.id = 'dest-' + index;
+        radio.setAttribute('aria-labelledby', 'label-' + index);
+        radio.addEventListener('change', function() {
+          selectDestination(dest.docId, dest.nickname);
+        });
+
+        var labelDiv = document.createElement('div');
+        labelDiv.className = 'destination-label';
+        labelDiv.id = 'label-' + index;
+
+        var nickname = document.createElement('div');
+        nickname.className = 'destination-nickname';
+        nickname.textContent = dest.nickname;
+
+        var docName = document.createElement('div');
+        docName.className = 'destination-doc-name';
+        docName.textContent = dest.docName;
+
+        labelDiv.appendChild(nickname);
+        labelDiv.appendChild(docName);
+        div.appendChild(radio);
+        div.appendChild(labelDiv);
+        container.appendChild(div);
+      });
+    }
+
+    function selectDestination(docId, nickname) {
+      selectedDocId = docId;
+      selectedNickname = nickname;
+      document.getElementById('append-btn').disabled = false;
+    }
+
+    function confirmAppend() {
+      if (!selectedDocId) {
+        showError('Please select a destination.');
+        return;
+      }
+
+      document.getElementById('append-btn').disabled = true;
+      document.getElementById('append-btn').textContent = 'Appending...';
+
+      google.script.run
+        .withSuccessHandler(function() {
+          google.script.host.close();
+        })
+        .withFailureHandler(function(err) {
+          document.getElementById('append-btn').disabled = false;
+          document.getElementById('append-btn').textContent = 'Append';
+          showError(err.message || String(err));
+        })
+        .appendToDestination(selectedDocId, selectedNickname);
+    }
+
+    function openSettings() {
+      google.script.host.close();
+      google.script.run.showSettingsModal();
+    }
+
+    function showError(err) {
+      var el = document.getElementById('error-message');
+      el.textContent = err.message || String(err);
+      el.style.display = 'block';
+    }
+
+    init();
+  </script>
+</body>
+</html>
